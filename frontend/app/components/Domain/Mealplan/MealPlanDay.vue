@@ -18,7 +18,18 @@
     :selectable="!endDate"
     :selected="selectedPlanDays.includes(dayKey)"
     @toggle="toggleSelected"
-  />
+  >
+    <v-btn
+      v-if="dayMeals.length"
+      size="small"
+      variant="text"
+      :prepend-icon="$globals.icons.broom"
+      :loading="clearing"
+      @click.stop="clearDay"
+    >
+      Clear
+    </v-btn>
+  </MealPlanDayHeader>
   <slot />
   <!-- Day Column Actions -->
   <div class="d-flex justify-end">
@@ -66,6 +77,23 @@ const dayKey = computed(() => format(props.day, "yyyy-MM-dd"));
 const endDateKey = computed(() => props.endDate ? format(props.endDate, "yyyy-MM-dd") : null);
 const scale = computed(() => household.value?.preferences?.defaultMealplanScale || 1);
 const busy = ref(false);
+
+/** This day's own entries (a week's entries for a week) */
+const dayMeals = computed(() => props.meals.filter(meal =>
+  meal.date === dayKey.value && (meal.endDate ?? null) === endDateKey.value,
+));
+const clearing = ref(false);
+
+async function clearDay() {
+  clearing.value = true;
+  try {
+    await Promise.all(dayMeals.value.map(meal => api.mealplans.deleteOne(meal.id)));
+  }
+  finally {
+    clearing.value = false;
+    props.actions.refreshAll();
+  }
+}
 
 function toggleSelected() {
   const days = selectedPlanDays.value;

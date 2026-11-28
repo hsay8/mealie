@@ -10,15 +10,15 @@
     <MealPlanLayout :mealplans="mealplans">
       <template #default="{ plan, index, day }">
         <MealPlanDay :day="day.date" :end-date="day.endDate" :actions="actions" :recipes="day.recipes" :meals="allMeals">
-          <!-- drag a card to another day (on phones, long-press first so a swipe still scrolls); meals are grouped by
-               type, so the order within a day isn't kept -->
+          <!-- drag a card to another day to copy it there (on phones, long-press first so a swipe still scrolls);
+               meals are grouped by type, so the order within a day isn't kept -->
           <VueDraggable
             v-model="mealsByKey[planKey(plan)]!"
             tag="div"
             :delay="250"
             :delay-on-touch-only="true"
             :touch-start-threshold="5"
-            group="meals"
+            :group="{ name: 'meals', pull: 'clone', put: true }"
             :data-index="index"
             class="meal-drop-zone py-2"
             :class="{ 'week-meals': plan.endDate }"
@@ -151,13 +151,17 @@ function onMove(evt: SortableEvent) {
   const to = parseInt(evt.to.getAttribute("data-index") ?? "");
   if (isNaN(from) || isNaN(to) || from === to) return;
 
+  // dragging copies: the original stays and a new entry with the same meal is made on the day it was dropped on
   const dest = props.mealplans[to]!;
   const meal = mealsByKey[planKey(dest)]![evt.newIndex as number]!;
-  // moving between a week and a day schedules or unschedules the meal
-  props.actions.updateOne({
-    ...meal,
+  props.actions.createOne({
     date: format(dest.date, "yyyy-MM-dd"),
     endDate: dest.endDate ? format(dest.endDate, "yyyy-MM-dd") : null,
+    entryType: meal.entryType,
+    title: meal.title,
+    text: meal.text,
+    recipeId: meal.recipeId,
+    recipeScale: meal.recipeScale,
   });
 }
 

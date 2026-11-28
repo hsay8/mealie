@@ -41,81 +41,40 @@
               :local="$i18n.locale"
             />
 
-            <template v-if="isDaysMode">
-              <v-card-text>
-                <v-number-input
-                  v-model="numberOfDaysPast"
-                  :min="0"
-                  inset
-                  :label="$t('meal-plan.numberOfDaysPast-label')"
-                  :hint="$t('meal-plan.numberOfDaysPast-hint')"
-                  persistent-hint
-                />
-              </v-card-text>
+            <v-card-text>
+              <v-number-input
+                v-model="numberOfWeeksPast"
+                :min="0"
+                inset
+                :label="$t('meal-plan.numberOfWeeksPast-label')"
+                :hint="$t('meal-plan.numberOfWeeksPast-hint')"
+                persistent-hint
+              />
+            </v-card-text>
 
-              <v-card-text>
-                <v-number-input
-                  v-model="numberOfDays"
-                  :min="1"
-                  inset
-                  :label="$t('meal-plan.numberOfDays-label')"
-                  :hint="$t('meal-plan.numberOfDays-hint')"
-                  persistent-hint
-                />
-              </v-card-text>
-            </template>
-            <template v-else>
-              <v-card-text>
-                <v-number-input
-                  v-model="numberOfWeeksPast"
-                  :min="0"
-                  inset
-                  :label="$t('meal-plan.numberOfWeeksPast-label')"
-                  :hint="$t('meal-plan.numberOfWeeksPast-hint')"
-                  persistent-hint
-                />
-              </v-card-text>
-
-              <v-card-text>
-                <v-number-input
-                  v-model="numberOfWeeks"
-                  :min="1"
-                  inset
-                  :label="$t('meal-plan.numberOfWeeks-label')"
-                  :hint="$t('meal-plan.numberOfWeeks-hint')"
-                  persistent-hint
-                />
-              </v-card-text>
-            </template>
+            <v-card-text>
+              <v-number-input
+                v-model="numberOfWeeks"
+                :min="1"
+                inset
+                :label="$t('meal-plan.numberOfWeeks-label')"
+                :hint="$t('meal-plan.numberOfWeeks-hint')"
+                persistent-hint
+              />
+            </v-card-text>
           </v-card>
         </v-menu>
         <v-btn :icon="$globals.icons.chevronRight" flat rounded="md" density="comfortable" @click="() => changeWeek(1)" />
       </div>
-      <v-btn-toggle
-        v-model="mealPlanPreferences.mode"
-        mandatory
-        divided
-        variant="outlined"
-        color="primary"
-        density="comfortable"
+      <v-btn
+        v-if="allMeals.length"
+        variant="text"
+        :prepend-icon="$globals.icons.broom"
+        :loading="clearingAll"
+        @click="clearShown"
       >
-        <v-btn value="weeks">
-          <v-badge
-            :model-value="hiddenWeekMealCount > 0"
-            :content="hiddenWeekMealCount"
-            color="primary"
-            inline
-          >
-            <span :class="{ 'me-1': hiddenWeekMealCount > 0 }">{{ $t("meal-plan.weeks") }}</span>
-          </v-badge>
-          <v-tooltip v-if="hiddenWeekMealCount > 0" activator="parent" location="bottom">
-            {{ $t("meal-plan.week-meals-hidden", hiddenWeekMealCount) }}
-          </v-tooltip>
-        </v-btn>
-        <v-btn value="days">
-          {{ $t("meal-plan.days") }}
-        </v-btn>
-      </v-btn-toggle>
+        Clear week
+      </v-btn>
       <v-chip
         v-if="selectedPlanDays.length"
         color="primary"
@@ -172,8 +131,8 @@
 import { addDays, addWeeks, differenceInCalendarDays, format, isSameDay, isValid, parseISO } from "date-fns";
 import GroupMealPlanCalendarDialog from "~/components/Domain/Household/GroupMealPlanCalendarDialog.vue";
 import RecipeDialogAddToShoppingList from "~/components/Domain/Recipe/RecipeDialogAddToShoppingList.vue";
+import { useUserApi } from "~/composables/api";
 import { useAddToShoppingListDialog } from "~/composables/shopping-list-page/use-add-to-shopping-list-dialog";
-import type { MealsByDate } from "~/composables/use-group-mealplan";
 import { getScaledRecipes, getWeekRange, selectedPlanDays, useMealplans } from "~/composables/use-group-mealplan";
 import { useHouseholdSelf } from "~/composables/use-households";
 import { useUserMealPlanPreferences } from "~/composables/use-users/preferences";
@@ -206,15 +165,6 @@ onMounted(() => {
 });
 
 const mealPlanPreferences = useUserMealPlanPreferences();
-const isDaysMode = computed(() => mealPlanPreferences.value.mode === "days");
-const numberOfDaysPast = ref<number>(mealPlanPreferences.value.numberOfDaysPast || 0);
-const numberOfDays = ref<number>(mealPlanPreferences.value.numberOfDays || 7);
-watch(numberOfDaysPast, (val) => {
-  mealPlanPreferences.value.numberOfDaysPast = Number(val);
-});
-watch(numberOfDays, (val) => {
-  mealPlanPreferences.value.numberOfDays = Number(val);
-});
 const numberOfWeeksPast = ref<number>(mealPlanPreferences.value.numberOfWeeksPast || 0);
 const numberOfWeeks = ref<number>(mealPlanPreferences.value.numberOfWeeks || 1);
 watch(numberOfWeeksPast, (val) => {
@@ -242,17 +192,13 @@ function safeParseISO(date: string, fallback: Date | undefined = undefined) {
   }
 }
 
-// In weeks mode these are a day in the first and last week of the default range; `visibleRange` rounds them out to whole weeks
+// A day in the first and last week of the default range; `visibleRange` rounds them out to whole weeks
 function defaultStartDate() {
-  return isDaysMode.value
-    ? addDays(new Date(), -numberOfDaysPast.value)
-    : addWeeks(new Date(), -numberOfWeeksPast.value);
+  return addWeeks(new Date(), -numberOfWeeksPast.value);
 }
 
 function defaultEndDate() {
-  return isDaysMode.value
-    ? addDays(new Date(), numberOfDays.value - 1)
-    : addWeeks(new Date(), numberOfWeeks.value - 1);
+  return addWeeks(new Date(), numberOfWeeks.value - 1);
 }
 
 // Initialize dates from query parameters or defaults
@@ -279,20 +225,12 @@ function changeWeek(step: number) {
   ];
 }
 
-watch(isDaysMode, () => {
-  state.value.range = [defaultStartDate(), defaultEndDate()];
-});
-
-// In weeks mode the planner shows whole weeks, so the selected range is rounded out to the weeks it touches
+// The planner shows whole weeks, so the selected range is rounded out to the weeks it touches
 const visibleRange = computed(() => {
   const sorted = [...state.value.range].sort((a, b) => a.getTime() - b.getTime());
 
   const start = sorted[0] ?? defaultStartDate();
   const end = sorted[sorted.length - 1] ?? defaultEndDate();
-
-  if (isDaysMode.value) {
-    return { start, end };
-  }
 
   return {
     start: getWeekRange(start, firstDayOfWeek.value).start,
@@ -303,8 +241,6 @@ const visibleRange = computed(() => {
 // Once a range is fully picked, show the whole weeks in the picker too. A half-picked range (one date)
 // is left alone, so the picker can still take the second click.
 watch(visibleRange, ({ start, end }) => {
-  if (isDaysMode.value) return;
-
   const [first, last] = state.value.range;
   if (state.value.range.length === 2 && !(first && last && isSameDay(first, start) && isSameDay(last, end))) {
     state.value.range = [start, end];
@@ -360,45 +296,27 @@ const mealsByDate = computed(() => {
   });
 });
 
-/**
- * The visible days grouped by week, each with that week's entries, so meals can be planned for any visible week.
- * Week entries are grouped by their own dates rather than the current weeks, so they still show up (as a week
- * without days) if the household's first day of the week has changed since they were planned.
- */
-const mealsByWeek = computed(() => {
-  const weeks = new Map<string, { week: MealsByDate; days: MealsByDate[] }>();
-  const getWeek = (start: Date, end: Date) => {
-    const key = format(start, "yyyy-MM-dd");
-    if (!weeks.has(key)) {
-      weeks.set(key, { week: { date: start, endDate: end, meals: [] }, days: [] });
-    }
-    return weeks.get(key)!;
-  };
-
-  for (const day of mealsByDate.value) {
-    const { start, end } = getWeekRange(day.date, firstDayOfWeek.value);
-    getWeek(start, end).days.push(day);
-  }
-
-  for (const meal of mealplans.value ?? []) {
-    if (meal.endDate) {
-      getWeek(parseISO(meal.date), parseISO(meal.endDate)).week.meals.push(meal);
-    }
-  }
-
-  return [...weeks.values()].sort((a, b) => a.week.date.getTime() - b.week.date.getTime());
-});
-
-/** Each week followed by its days, the order the planner pages lay them out in. Days mode leaves out the weeks. */
-const plans = computed(() => isDaysMode.value
-  ? mealsByDate.value
-  : mealsByWeek.value.flatMap(({ week, days }) => [week, ...days]));
-
-const hiddenWeekMealCount = computed(() => isDaysMode.value
-  ? (mealplans.value ?? []).filter(meal => meal.endDate).length
-  : 0);
+// Fork: only days are shown. Week-long entries (not tied to a day) are no longer planned or displayed.
+const plans = mealsByDate;
 
 const allMeals = computed(() => plans.value.flatMap(({ meals }) => meals));
+
+const api = useUserApi();
+const clearingAll = ref(false);
+
+/** Removes every meal in the shown range, after asking, since it can't be undone */
+async function clearShown() {
+  if (!window.confirm(`Remove all ${allMeals.value.length} planned meals shown?`)) return;
+
+  clearingAll.value = true;
+  try {
+    await Promise.all(allMeals.value.map(meal => api.mealplans.deleteOne(meal.id)));
+  }
+  finally {
+    clearingAll.value = false;
+    actions.refreshAll();
+  }
+}
 
 const hasRecipes = computed(() => {
   return allMeals.value.some(meal => meal.recipe);

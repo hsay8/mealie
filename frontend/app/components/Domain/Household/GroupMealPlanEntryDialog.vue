@@ -159,7 +159,6 @@ import RecipeSelector from "~/components/Domain/Recipe/RecipeSelector.vue";
 import { useMealPlanEntryDates, usePlanTypeOptions } from "~/composables/use-group-mealplan";
 import { useHouseholdSelf } from "~/composables/use-households";
 import { buildRuleQueryFilter, useMealplanRules } from "~/composables/use-mealplan-rules";
-import { useUserMealPlanPreferences } from "~/composables/use-users/preferences";
 import { validators } from "~/composables/use-validators";
 import type { PlanEntryCreate, PlanEntryType, PlanEntryOut, PlanEntryUpdate } from "~/lib/api/types/meal-plan";
 import type { RecipeSummary } from "~/lib/api/types/recipe";
@@ -202,8 +201,8 @@ const ignoreRules = ref(false);
 
 const isRecipe = computed(() => entryMode.value === "recipe");
 
-const mealPlanPreferences = useUserMealPlanPreferences();
-const showWeekOption = computed(() => mealPlanPreferences.value.mode === "weeks" || isWeekEntry.value);
+// Fork: the planner no longer plans week-long entries, so the option only shows when editing an old one
+const showWeekOption = computed(() => isWeekEntry.value);
 
 const applicableRuleFilter = computed(() => buildRuleQueryFilter(
   rules.value,
